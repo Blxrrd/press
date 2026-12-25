@@ -236,9 +236,8 @@
 }
 
 .mascot-eye {
-  transition: transform 90ms ease-out, opacity 120ms ease;
-  transform-box: fill-box;
-  transform-origin: center;
+  transition: transform 70ms ease-out;
+  will-change: transform;
 }
 
 .mascot-eye.blinking {

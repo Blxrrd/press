@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type MascotMood = 'idle' | 'dragging' | 'processing' | 'done' | 'hungry';
 type MascotReaction = 'none' | 'dizzy' | 'annoyed' | 'fed' | 'sad' | 'snatched';
@@ -63,9 +63,9 @@ export function ThemeMascot({
   onGoneChange,
 }: ThemeMascotProps) {
   const mascotRef = useRef<HTMLButtonElement | null>(null);
-  const eyeGroupRef = useRef<SVGGElement | null>(null);
-  const leftEyeRef = useRef<SVGCircleElement | null>(null);
-  const rightEyeRef = useRef<SVGCircleElement | null>(null);
+  const eyeGroupRef = useRef<HTMLDivElement | null>(null);
+  const leftEyeRef = useRef<HTMLSpanElement | null>(null);
+  const rightEyeRef = useRef<HTMLSpanElement | null>(null);
   const isBlinkingRef = useRef(false);
   const clickTimesRef = useRef<number[]>([]);
   const orbitCountRef = useRef(0);
@@ -97,10 +97,8 @@ export function ThemeMascot({
   const walkStageRef = useRef<WalkStage>(walkStage);
   walkStageRef.current = walkStage;
 
-  const rawMaskId = useId();
-  const maskId = `press-mascot-mask-${rawMaskId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const isWalking = walkStage !== 'home';
-  const useCutoutMask =
+  const showTrackingEyes =
     !isWalking &&
     reaction === 'none' &&
     (mood === 'idle' || mood === 'dragging' || mood === 'hungry');
@@ -214,12 +212,12 @@ export function ThemeMascot({
     }
   }, [mood]);
 
-  // Reset eye radius cleanly when mood switches away from hungry
+  // Reset eye scale cleanly when mood switches away from hungry
   useEffect(() => {
     if (mood === 'hungry') return;
-    const baseR = mood === 'dragging' ? '2.9' : '2.35';
-    leftEyeRef.current?.setAttribute('r', baseR);
-    rightEyeRef.current?.setAttribute('r', baseR);
+    const baseScale = mood === 'dragging' ? 'scale(1.23)' : 'scale(1)';
+    if (leftEyeRef.current) leftEyeRef.current.style.transform = baseScale;
+    if (rightEyeRef.current) rightEyeRef.current.style.transform = baseScale;
   }, [mood]);
 
   useEffect(() => {
@@ -332,9 +330,9 @@ export function ThemeMascot({
 
       if (mood === 'hungry') {
         const closeness = 1 - Math.min(1, Math.max(0, (dist - 45) / 550));
-        const nextR = (2.85 + closeness * 1.25).toFixed(2);
-        leftEyeRef.current?.setAttribute('r', nextR);
-        rightEyeRef.current?.setAttribute('r', nextR);
+        const scale = (1.21 + closeness * 0.53).toFixed(2);
+        if (leftEyeRef.current) leftEyeRef.current.style.transform = `scale(${scale})`;
+        if (rightEyeRef.current) rightEyeRef.current.style.transform = `scale(${scale})`;
       }
 
       const group = eyeGroupRef.current;
@@ -347,7 +345,7 @@ export function ThemeMascot({
       const offsetY = (dy / dist) * maxY * factor;
 
       if (!isBlinkingRef.current) {
-        group.style.transform = `translate(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px)`;
+        group.style.transform = `translate3d(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px, 0)`;
       }
     };
 
@@ -533,8 +531,6 @@ export function ThemeMascot({
 
   const showLegs = walkStage === 'walking-out' || walkStage === 'leaving';
 
-  const eyeRadius = mood === 'hungry' ? 2.85 : mood === 'dragging' ? 2.9 : 2.35;
-
   return (
     <div className="relative shrink-0 w-[38px] h-[28px]">
       {/* Bait cookie waiting at empty spot during lightspeed return */}
@@ -576,13 +572,13 @@ export function ThemeMascot({
           }}
         >
           <div
-            className={
+            className={`relative w-[38px] h-[28px] ${
               showLegs
                 ? 'mascot-waddle'
                 : walkStage === 'sprinting-back'
                 ? 'mascot-sprint'
                 : ''
-            }
+            }`}
           >
             <svg
               width="38"
@@ -592,32 +588,6 @@ export function ThemeMascot({
               aria-hidden="true"
               className="block overflow-visible"
             >
-              {useCutoutMask && (
-                <defs>
-                  <mask id={maskId}>
-                    <rect x="0" y="0" width="38" height="28" fill="#FFFFFF" />
-                    <g ref={eyeGroupRef} className="mascot-eye">
-                      <circle
-                        ref={leftEyeRef}
-                        cx="13.5"
-                        cy="17.2"
-                        r={eyeRadius}
-                        fill="#000000"
-                        className="mascot-eye"
-                      />
-                      <circle
-                        ref={rightEyeRef}
-                        cx="24.5"
-                        cy="17.2"
-                        r={eyeRadius}
-                        fill="#000000"
-                        className="mascot-eye"
-                      />
-                    </g>
-                  </mask>
-                </defs>
-              )}
-
               {/* Little animated legs while walking off */}
               {showLegs && (
                 <g className="stroke-swiss-ink dark:stroke-swiss-dark-ink" strokeWidth="2.4" strokeLinecap="round">
@@ -629,12 +599,11 @@ export function ThemeMascot({
               {/* Minimalist rounded head silhouette with subtle ears */}
               <path
                 d="M7 11.5L9.2 4.3C9.6 3.1 11.2 2.9 11.9 3.9L15.2 8.2H22.8L26.1 3.9C26.8 2.9 28.4 3.1 28.8 4.3L31 11.5C33.8 12.7 35.5 15.2 35.5 18C35.5 22.1 31.8 25.5 26 25.5H12C6.2 25.5 2.5 22.1 2.5 18C2.5 15.2 4.2 12.7 7 11.5Z"
-                mask={useCutoutMask ? `url(#${maskId})` : undefined}
                 className="fill-swiss-ink dark:fill-swiss-dark-ink"
               />
 
               {/* Non-tracking / walkout faces drawn directly on top */}
-              {!useCutoutMask && (
+              {!showTrackingEyes && (
                 <g>
                   {walkStage === 'peeking' ? (
                     <>
@@ -822,6 +791,52 @@ export function ThemeMascot({
                 </g>
               )}
             </svg>
+
+            {showTrackingEyes && (
+              <div
+                ref={eyeGroupRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{ willChange: 'transform' }}
+              >
+                <span
+                  ref={leftEyeRef}
+                  className="mascot-eye absolute block rounded-full bg-swiss-white dark:bg-swiss-dark-surface"
+                  style={{
+                    left: '13.5px',
+                    top: '17.2px',
+                    width: '4.7px',
+                    height: '4.7px',
+                    marginLeft: '-2.35px',
+                    marginTop: '-2.35px',
+                    transform:
+                      mood === 'dragging'
+                        ? 'scale(1.23)'
+                        : mood === 'hungry'
+                        ? 'scale(1.21)'
+                        : 'scale(1)',
+                  }}
+                />
+                <span
+                  ref={rightEyeRef}
+                  className="mascot-eye absolute block rounded-full bg-swiss-white dark:bg-swiss-dark-surface"
+                  style={{
+                    left: '24.5px',
+                    top: '17.2px',
+                    width: '4.7px',
+                    height: '4.7px',
+                    marginLeft: '-2.35px',
+                    marginTop: '-2.35px',
+                    transform:
+                      mood === 'dragging'
+                        ? 'scale(1.23)'
+                        : mood === 'hungry'
+                        ? 'scale(1.21)'
+                        : 'scale(1)',
+                  }}
+                />
+              </div>
+            )}
           </div>
         </div>
       </button>
