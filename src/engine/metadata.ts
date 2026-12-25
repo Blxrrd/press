@@ -322,7 +322,9 @@ export async function probeMediaMetadata(file: File, kind: MediaKind): Promise<F
           if (settled) return;
           settled = true;
           window.clearTimeout(timer);
-          video.src = '';
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
           URL.revokeObjectURL(url);
           resolve(result);
         };
@@ -387,7 +389,9 @@ export async function probeMediaMetadata(file: File, kind: MediaKind): Promise<F
       const audio = document.createElement('audio');
       audio.preload = 'metadata';
       const timer = window.setTimeout(() => {
-        audio.src = '';
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
         URL.revokeObjectURL(url);
         resolve(undefined);
       }, 3000);
@@ -395,13 +399,17 @@ export async function probeMediaMetadata(file: File, kind: MediaKind): Promise<F
       audio.onloadedmetadata = () => {
         window.clearTimeout(timer);
         const dur = Number.isFinite(audio.duration) ? audio.duration : undefined;
-        audio.src = '';
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
         URL.revokeObjectURL(url);
         resolve(dur);
       };
       audio.onerror = () => {
         window.clearTimeout(timer);
-        audio.src = '';
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
         URL.revokeObjectURL(url);
         resolve(undefined);
       };

@@ -157,8 +157,15 @@ export function HiddenCookie({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onBlur);
       resetMascotTransform();
       cleanupDragRef.current = null;
+    };
+
+    const onBlur = () => {
+      cleanup();
+      onDragStateChange(false);
+      setDragPos(null);
     };
 
     cleanupDragRef.current = cleanup;
@@ -326,6 +333,7 @@ export function HiddenCookie({
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onBlur);
   };
 
   return (

@@ -5,7 +5,7 @@ import { FileQueue } from './components/FileQueue';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import type { MascotMood } from './components/ThemeMascot';
-import { processMediaWithFFmpeg } from './engine/ffmpegProcessor';
+import { processMediaWithFFmpeg, releaseFFmpeg } from './engine/ffmpegProcessor';
 import { processImage } from './engine/imageProcessor';
 import { detectMediaKind, getExtension, probeMediaMetadata } from './engine/metadata';
 import { downloadAllAsZip, triggerDownload } from './engine/zipExport';
@@ -59,6 +59,7 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (doneTimerRef.current) window.clearTimeout(doneTimerRef.current);
+      releaseFFmpeg();
       for (const item of itemsRef.current) {
         if (item.metadata.thumbnailUrl) {
           URL.revokeObjectURL(item.metadata.thumbnailUrl);
@@ -325,6 +326,7 @@ export default function App() {
         const ok = await runSingleItem(target, settings);
         if (ok) triggerDoneMood();
       } finally {
+        releaseFFmpeg();
         setIsProcessing(false);
       }
     },
@@ -348,6 +350,7 @@ export default function App() {
       }
       if (anySucceeded) triggerDoneMood();
     } finally {
+      releaseFFmpeg();
       setIsProcessing(false);
     }
   }, [isProcessing, runSingleItem, settings, triggerDoneMood]);

@@ -6,6 +6,24 @@ import { buildOutputFilename, resolveTargetExt } from './metadata';
 let ffmpegInstance: FFmpeg | null = null;
 let ffmpegLoading: Promise<FFmpeg> | null = null;
 let currentProgressHandler: ((ratio: number) => void) | null = null;
+let activeBlobUrls: string[] = [];
+
+export function releaseFFmpeg(): void {
+  currentProgressHandler = null;
+  if (ffmpegInstance) {
+    try {
+      ffmpegInstance.terminate();
+    } catch {
+      // ignore termination errors
+    }
+    ffmpegInstance = null;
+  }
+  ffmpegLoading = null;
+  for (const url of activeBlobUrls) {
+    URL.revokeObjectURL(url);
+  }
+  activeBlobUrls = [];
+}
 
 async function loadSplitWasmURL(): Promise<string> {
   const [res0, res1] = await Promise.all([
@@ -45,7 +63,9 @@ async function getFFmpeg(onStatus: (status: string) => void): Promise<FFmpeg> {
     });
 
     const coreURL = await toBlobURL('/ffmpeg/ffmpeg-core.js', 'text/javascript');
+    activeBlobUrls.push(coreURL);
     const wasmURL = await loadSplitWasmURL();
+    activeBlobUrls.push(wasmURL);
 
     await ff.load({ coreURL, wasmURL });
     ffmpegInstance = ff;
@@ -56,6 +76,10 @@ async function getFFmpeg(onStatus: (status: string) => void): Promise<FFmpeg> {
     return await ffmpegLoading;
   } catch (err) {
     ffmpegLoading = null;
+    for (const url of activeBlobUrls) {
+      URL.revokeObjectURL(url);
+    }
+    activeBlobUrls = [];
     throw err;
   }
 }
@@ -236,12 +260,18 @@ export async function processMediaWithFFmpeg(
       throw new Error(`FFmpeg exited with code ${exitCode}`);
     }
 
+    // Free input from WASM MEMFS before reading output to avoid memory overlap & GC thrashing
+    await ff.deleteFile(inputName).catch(() => {});
+
     onProgress(99, 'Finalizing…');
     const data = await ff.readFile(outName);
+    await ff.deleteFile(outName).catch(() => {});
     const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(String(data));
-    const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
-      type: extToOutputMime(outputExt),
-    });
+    const buffer =
+      bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+        ? (bytes.buffer as ArrayBuffer)
+        : (bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    const blob = new Blob([buffer], { type: extToOutputMime(outputExt) });
 
     if (keepingSameFormat && keepingOriginalDimensions && blob.size >= item.file.size) {
       onProgress(100);
