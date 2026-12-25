@@ -275,15 +275,31 @@ export function ThemeMascot({
   }, [snatchedTrigger]);
 
   useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
+    let cachedCx = 0;
+    let cachedCy = 0;
+    let centerValid = false;
+    let moveRafId = 0;
+    let pendingX = 0;
+    let pendingY = 0;
+
+    const invalidateCenter = () => {
+      centerValid = false;
+    };
+
+    const flushPointerMove = () => {
+      moveRafId = 0;
       const mascot = mascotRef.current;
       if (!mascot || reaction !== 'none' || walkStage !== 'home') return;
 
-      const rect = mascot.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = e.clientX - cx;
-      const dy = e.clientY - cy;
+      if (!centerValid) {
+        const rect = mascot.getBoundingClientRect();
+        cachedCx = rect.left + rect.width / 2;
+        cachedCy = rect.top + rect.height / 2;
+        centerValid = true;
+      }
+
+      const dx = pendingX - cachedCx;
+      const dy = pendingY - cachedCy;
       const dist = Math.hypot(dx, dy) || 1;
 
       if (mood !== 'hungry') {
@@ -335,7 +351,16 @@ export function ThemeMascot({
       }
     };
 
+    const handlePointerMove = (e: PointerEvent) => {
+      pendingX = e.clientX;
+      pendingY = e.clientY;
+      if (!moveRafId) {
+        moveRafId = window.requestAnimationFrame(flushPointerMove);
+      }
+    };
+
     const blink = (duration = 120) => {
+      if (document.hidden) return;
       const group = eyeGroupRef.current;
       if (!group || reaction !== 'none' || mood !== 'idle' || walkStage !== 'home') return;
       const eyes = group.querySelectorAll('.mascot-eye');
@@ -353,8 +378,13 @@ export function ThemeMascot({
       }
     }, 4200);
 
+    window.addEventListener('resize', invalidateCenter, { passive: true });
+    window.addEventListener('scroll', invalidateCenter, { passive: true });
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     return () => {
+      if (moveRafId) window.cancelAnimationFrame(moveRafId);
+      window.removeEventListener('resize', invalidateCenter);
+      window.removeEventListener('scroll', invalidateCenter);
       window.removeEventListener('pointermove', handlePointerMove);
       window.clearInterval(blinkTimer);
     };
@@ -560,7 +590,7 @@ export function ThemeMascot({
               viewBox="0 0 38 28"
               fill="none"
               aria-hidden="true"
-              className="block overflow-visible drop-shadow-xs"
+              className="block overflow-visible"
             >
               {useCutoutMask && (
                 <defs>
