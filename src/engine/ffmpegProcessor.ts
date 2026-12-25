@@ -99,7 +99,7 @@ export async function processMediaWithFFmpeg(
   settings: GlobalSettings,
   onProgress: (progress: number, note?: string) => void,
   onLoadingChange: (loading: boolean, note?: string) => void
-): Promise<{ blob: Blob; outputName: string; outputExt: string }> {
+): Promise<{ blob: Blob; outputName: string; outputExt: string; alreadyOptimal?: boolean }> {
   onLoadingChange(true, 'Initializing FFmpeg…');
   const ff = await getFFmpeg((msg) => onLoadingChange(true, msg));
   onLoadingChange(false);
@@ -118,6 +118,9 @@ export async function processMediaWithFFmpeg(
 
   const isAudioOutput =
     item.kind === 'audio' || outputExt === 'mp3' || outputExt === 'ogg' || outputExt === 'm4a' || outputExt === 'wav';
+  const normalizedInputExt = item.ext.toLowerCase();
+  const keepingSameFormat = outputExt === normalizedInputExt;
+  const keepingOriginalDimensions = isAudioOutput || item.resize === 'original';
 
   if (isAudioOutput) {
     args.push('-vn');
@@ -125,8 +128,13 @@ export async function processMediaWithFFmpeg(
 
     let audioBitrateKbps = settings.mode === 'balanced' ? 160 : 96;
     if (settings.mode === 'target' && duration > 0) {
-      const targetBits = Math.max(0.05, settings.targetMB) * 1024 * 1024 * 0.92 * 8;
+      const rawTargetBytes = Math.max(0.05, settings.targetMB) * 1024 * 1024;
+      const effectiveTargetBytes = keepingSameFormat ? Math.min(rawTargetBytes, item.size) : rawTargetBytes;
+      const targetBits = effectiveTargetBytes * 0.92 * 8;
       audioBitrateKbps = Math.max(48, Math.min(320, Math.floor(targetBits / duration / 1000)));
+    } else if (outputExt !== 'wav' && keepingSameFormat && duration > 0) {
+      const inputKbps = (item.size * 8) / duration / 1000;
+      audioBitrateKbps = Math.min(audioBitrateKbps, Math.max(48, Math.floor(inputKbps * 0.85)));
     }
 
     if (outputExt === 'mp3') {
@@ -159,7 +167,10 @@ export async function processMediaWithFFmpeg(
     const audioKbps = settings.mode === 'max' ? 96 : 128;
 
     if (settings.mode === 'target' && duration > 0) {
-      const totalKbps = (Math.max(0.1, settings.targetMB) * 1024 * 1024 * 0.92 * 8) / duration / 1000;
+      const rawTargetBytes = Math.max(0.1, settings.targetMB) * 1024 * 1024;
+      const effectiveTargetBytes =
+        keepingSameFormat && keepingOriginalDimensions ? Math.min(rawTargetBytes, item.size) : rawTargetBytes;
+      const totalKbps = (effectiveTargetBytes * 0.92 * 8) / duration / 1000;
       const safeAudio = Math.min(audioKbps, Math.max(48, Math.floor(totalKbps * 0.15)));
       const videoKbps = Math.max(120, Math.floor(totalKbps - safeAudio));
 
@@ -186,7 +197,7 @@ export async function processMediaWithFFmpeg(
         );
       }
     } else if (outputExt === 'webm') {
-      const crf = settings.mode === 'max' ? '38' : '30';
+      const crf = settings.mode === 'max' ? '40' : '32';
       args.push(
         '-c:v', 'libvpx-vp9',
         '-crf', crf,
@@ -197,7 +208,7 @@ export async function processMediaWithFFmpeg(
         '-b:a', `${audioKbps}k`
       );
     } else {
-      const crf = settings.mode === 'max' ? '30' : '23';
+      const crf = settings.mode === 'max' ? '32' : '26';
       args.push(
         '-c:v', 'libx264',
         '-preset', 'veryfast',
@@ -231,6 +242,16 @@ export async function processMediaWithFFmpeg(
     const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
       type: extToOutputMime(outputExt),
     });
+
+    if (keepingSameFormat && keepingOriginalDimensions && blob.size >= item.file.size) {
+      onProgress(100);
+      return {
+        blob: item.file,
+        outputName: item.name,
+        outputExt,
+        alreadyOptimal: true,
+      };
+    }
 
     onProgress(100);
     return {

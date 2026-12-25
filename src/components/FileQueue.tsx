@@ -57,13 +57,14 @@ export function FileQueue({
             Total: {formatBytes(totalOriginal)} →{' '}
             <span
               className={`font-semibold ${
-                isSmaller
+                !allDone
+                  ? 'text-swiss-muted dark:text-swiss-dark-muted'
+                  : isSmaller
                   ? 'text-swiss-green dark:text-swiss-dark-green'
                   : 'text-amber-700 dark:text-amber-300'
               }`}
             >
-              {allDone ? '' : 'est. '}
-              {formatBytes(totalNext)} ({totalPct})
+              {allDone ? `${formatBytes(totalNext)} (${totalPct})` : `est. ${formatBytes(totalNext)} (~${totalPct})`}
             </span>
           </div>
 

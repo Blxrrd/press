@@ -166,12 +166,14 @@ export function FileRow({
           </span>
           <span
             className={`px-2 py-0.5 rounded-md font-semibold ${
-              isSmaller
+              !isDone
+                ? 'bg-swiss-subtle dark:bg-swiss-dark-subtle text-swiss-muted dark:text-swiss-dark-muted'
+                : isSmaller
                 ? 'bg-swiss-green-soft dark:bg-swiss-dark-green-soft text-swiss-green dark:text-swiss-dark-green'
                 : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
             }`}
           >
-            {pctLabel}
+            {isDone ? pctLabel : `~${pctLabel}`}
           </span>
         </div>
 

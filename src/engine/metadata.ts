@@ -153,35 +153,102 @@ export function computeResizedDimensions(
 export function estimateOutputSize(item: QueueItem, settings: GlobalSettings): number {
   const { ext, viaAudioExtract } = resolveTargetExt(item.kind, item.ext, item.format);
   const original = item.size;
+  const normalizedInput = item.ext === 'jpeg' ? 'jpg' : item.ext.toLowerCase();
+  const keepingSameFormat = ext === normalizedInput;
+  const keepingOriginalDims = item.kind === 'audio' || viaAudioExtract || item.resize === 'original';
 
   if (settings.mode === 'target') {
     const targetBytes = Math.max(0.1, settings.targetMB) * 1024 * 1024;
     return Math.min(original, Math.round(targetBytes * 0.94));
   }
 
-  let ratio = settings.mode === 'balanced' ? 0.45 : 0.24;
+  // Video (excluding GIF & audio extraction)
+  if (item.kind === 'video' && !viaAudioExtract && ext !== 'gif') {
+    const { width, height, duration } = item.metadata;
+    if (width && height && duration) {
+      const dims = computeResizedDimensions(width, height, item.resize, true);
+      const areaFactor = Math.pow((dims.width * dims.height) / (1920 * 1080), 0.78);
+      const codecScale = ext === 'webm' ? 0.85 : 1;
+      const expectedVideoKbps = Math.max(
+        settings.mode === 'max' ? 140 : 220,
+        areaFactor * (settings.mode === 'max' ? 1850 : 4200) * codecScale
+      );
+      const audioKbps = settings.mode === 'max' ? 96 : 128;
+      const estBytes = Math.round((((expectedVideoKbps + audioKbps) * 1000) / 8) * duration);
+      return Math.max(1024, keepingSameFormat && keepingOriginalDims ? Math.min(original, estBytes) : estBytes);
+    }
 
+    let ratio = settings.mode === 'balanced' ? 0.55 : 0.30;
+    if (item.resize === '50%') ratio *= 0.45;
+    else if (item.resize === '720p') ratio *= 0.68;
+    else if (item.resize === '1080p') ratio *= 0.85;
+    return Math.max(1024, Math.round(original * ratio));
+  }
+
+  // Audio (including video -> audio extraction)
+  if (item.kind === 'audio' || viaAudioExtract) {
+    const { duration } = item.metadata;
+    if (ext === 'wav') {
+      if (duration) {
+        return Math.max(1024, Math.round(duration * 176400));
+      }
+      return Math.max(1024, original);
+    }
+    if (duration) {
+      let targetKbps = settings.mode === 'balanced' ? 160 : 96;
+      if (item.kind === 'audio' && keepingSameFormat) {
+        const inputKbps = (original * 8) / duration / 1000;
+        targetKbps = Math.min(targetKbps, Math.max(48, Math.floor(inputKbps * 0.85)));
+      }
+      const estBytes = Math.round(((targetKbps * 1000) / 8) * duration);
+      return Math.max(1024, item.kind === 'audio' && keepingSameFormat ? Math.min(original, estBytes) : estBytes);
+    }
+
+    let ratio: number;
+    if (viaAudioExtract) ratio = 0.08;
+    else if (item.ext === 'wav' || item.ext === 'flac') ratio = settings.mode === 'balanced' ? 0.18 : 0.11;
+    else ratio = settings.mode === 'balanced' ? 0.72 : 0.45;
+    return Math.max(1024, Math.round(original * ratio));
+  }
+
+  // Image
   if (item.kind === 'image') {
+    const { width, height } = item.metadata;
+    if (width && height) {
+      const dims = computeResizedDimensions(width, height, item.resize, false);
+      const pixels = dims.width * dims.height;
+      const bpp =
+        ext === 'webp' || ext === 'avif'
+          ? settings.mode === 'balanced'
+            ? 0.65
+            : 0.32
+          : ext === 'png'
+          ? settings.mode === 'balanced'
+            ? 1.9
+            : 1.1
+          : settings.mode === 'balanced'
+          ? 0.95
+          : 0.48;
+      const estBytes = Math.round((pixels * bpp) / 8);
+      return Math.max(1024, keepingSameFormat && keepingOriginalDims ? Math.min(original, estBytes) : estBytes);
+    }
+
+    let ratio: number;
     if (ext === 'png') ratio = settings.mode === 'balanced' ? 0.38 : 0.24;
     else if (ext === 'webp' || ext === 'avif') ratio = settings.mode === 'balanced' ? 0.34 : 0.18;
     else if (item.ext === 'heic' || item.ext === 'heif') ratio = settings.mode === 'balanced' ? 0.58 : 0.32;
     else ratio = settings.mode === 'balanced' ? 0.48 : 0.26;
-  } else if (item.kind === 'video') {
-    if (viaAudioExtract) ratio = 0.08;
-    else if (ext === 'gif') ratio = 0.65;
-    else ratio = settings.mode === 'balanced' ? 0.38 : 0.20;
-  } else {
-    if (ext === 'wav') ratio = 1.0;
-    else if (item.ext === 'wav' || item.ext === 'flac') ratio = settings.mode === 'balanced' ? 0.18 : 0.11;
-    else ratio = settings.mode === 'balanced' ? 0.72 : 0.45;
-  }
-
-  if (item.kind !== 'audio' && !viaAudioExtract) {
     if (item.resize === '50%') ratio *= 0.45;
     else if (item.resize === '720p') ratio *= 0.68;
     else if (item.resize === '1080p') ratio *= 0.85;
+    return Math.max(1024, Math.round(original * ratio));
   }
 
+  // Video -> GIF fallback
+  let ratio = 0.65;
+  if (item.resize === '50%') ratio *= 0.45;
+  else if (item.resize === '720p') ratio *= 0.68;
+  else if (item.resize === '1080p') ratio *= 0.85;
   return Math.max(1024, Math.round(original * ratio));
 }
 
