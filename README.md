@@ -6,8 +6,7 @@ Fast, 100% local media converter and compressor that runs entirely in your brows
 ![100% Local](https://img.shields.io/badge/privacy-100%25%20local-15803D)
 ![Offline PWA](https://img.shields.io/badge/PWA-offline%20ready-111418)
 
-<!-- Replace with your live Cloudflare Pages URL once deployed -->
-<!-- **Live:** https://press-media.pages.dev -->
+**Live:** [press-local.pages.dev](https://press-local.pages.dev)
 
 ![Press Queue](docs/preview-queue.png)
 
@@ -66,7 +65,7 @@ npm run preview
 1. Push this repository to GitHub.
 2. Open the Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
 3. Select the repository with:
-   - **Framework preset:** `Vite`
+   - **Framework preset:** `None` (or `React (Vite)`)
    - **Build command:** `npm run build`
    - **Build output directory:** `dist`
 4. Deploy. Every subsequent `git push` automatically rebuilds and updates the live site.
