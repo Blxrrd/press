@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0E1013" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Press — Local Media Utility</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('press-theme') !== 'light') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (_) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+  </head>
+  <body
+    class="theme-transition bg-swiss-paper dark:bg-swiss-dark-paper text-swiss-ink dark:text-swiss-dark-ink font-sans antialiased selection:bg-swiss-blue/15 selection:text-swiss-ink dark:selection:text-swiss-dark-ink"
+  >
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

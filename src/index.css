@@ -1,0 +1,247 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --color-swiss-paper: #F8F9FA;
+  --color-swiss-white: #FFFFFF;
+  --color-swiss-subtle: #F1F3F5;
+  --color-swiss-line: #E2E6EA;
+  --color-swiss-line-strong: #CBD2D9;
+  --color-swiss-ink: #111418;
+  --color-swiss-muted: #495057;
+  --color-swiss-dim: #5C6470;
+  --color-swiss-blue: #1D4ED8;
+  --color-swiss-blue-hover: #1E40AF;
+  --color-swiss-blue-soft: #EFF6FF;
+  --color-swiss-green: #15803D;
+  --color-swiss-green-soft: #DCFCE7;
+
+  --color-swiss-dark-paper: #0E1013;
+  --color-swiss-dark-surface: #16191E;
+  --color-swiss-dark-subtle: #1E2229;
+  --color-swiss-dark-line: #2A303A;
+  --color-swiss-dark-line-strong: #3B4351;
+  --color-swiss-dark-ink: #F3F4F6;
+  --color-swiss-dark-muted: #A6AEBA;
+  --color-swiss-dark-dim: #8D96A5;
+  --color-swiss-dark-blue: #2563EB;
+  --color-swiss-dark-blue-hover: #1D4ED8;
+  --color-swiss-dark-blue-soft: #172542;
+  --color-swiss-dark-green: #4ADE80;
+  --color-swiss-dark-green-soft: #122B1D;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    letter-spacing: -0.01em;
+    min-height: 100vh;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  label:has(input[type="checkbox"]) {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-transition,
+.theme-transition * {
+  transition: background-color 260ms ease, border-color 260ms ease, color 260ms ease;
+}
+
+/* Disable per-element color transitions while View Transition snapshots animate */
+.vt-active .theme-transition,
+.vt-active .theme-transition * {
+  transition: none !important;
+}
+
+/* View Transition circular clip-path reveal */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* Theme-toggle mascot animations */
+@keyframes mascot-squish {
+  0% { transform: scale(1, 1); }
+  30% { transform: scale(1.18, 0.78); }
+  60% { transform: scale(0.9, 1.14) translateY(-2px); }
+  82% { transform: scale(1.04, 0.96); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes mascot-wobble {
+  0%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(-10deg) translateY(-1px); }
+  30% { transform: rotate(9deg); }
+  45% { transform: rotate(-7deg); }
+  60% { transform: rotate(6deg); }
+  75% { transform: rotate(-3deg); }
+  90% { transform: rotate(2deg); }
+}
+
+@keyframes mascot-pop {
+  0% { transform: scale(1) translateY(0); }
+  35% { transform: scale(1.1, 0.92) translateY(1px); }
+  65% { transform: scale(0.96, 1.08) translateY(-3px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes mascot-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mascot-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes mascot-scan {
+  0%, 100% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+}
+
+@keyframes mascot-annoyed {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2px); }
+  40% { transform: translateX(2px); }
+  60% { transform: translateX(-1.5px); }
+  80% { transform: translateX(1.5px); }
+}
+
+@keyframes mascot-chew {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  25% { transform: scale(1.08, 0.9) translateY(1px); }
+  50% { transform: scale(0.96, 1.06) translateY(-1px); }
+  75% { transform: scale(1.06, 0.92) translateY(1px); }
+}
+
+@keyframes mascot-sad {
+  0% { transform: translateY(0) scale(1, 1); }
+  100% { transform: translateY(2px) scale(1.03, 0.96); }
+}
+
+@keyframes mascot-waddle {
+  0%, 100% { transform: rotate(-6deg) translateY(0); }
+  50% { transform: rotate(6deg) translateY(-2.5px); }
+}
+
+@keyframes press-cartoon-squash {
+  0% { transform: scale(1, 1) translateY(0); }
+  18% { transform: scale(1.28, 0.52) translateY(3px); }
+  38% { transform: scale(1.24, 0.58) translateY(2.5px); }
+  60% { transform: scale(0.86, 1.24) translateY(-3.5px); }
+  76% { transform: scale(1.08, 0.92) translateY(0.5px); }
+  89% { transform: scale(0.98, 1.03) translateY(0); }
+  100% { transform: scale(1, 1) translateY(0); }
+}
+
+@keyframes mascot-leg-left {
+  0%, 100% { transform: rotate(-22deg); }
+  50% { transform: rotate(22deg); }
+}
+
+@keyframes mascot-leg-right {
+  0%, 100% { transform: rotate(22deg); }
+  50% { transform: rotate(-22deg); }
+}
+
+.mascot-squishing {
+  animation: mascot-squish 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mascot-dizzy {
+  animation: mascot-wobble 700ms ease-in-out infinite;
+}
+
+.mascot-annoyed {
+  animation: mascot-annoyed 360ms ease-in-out 2;
+}
+
+.mascot-chew {
+  animation: mascot-chew 440ms ease-in-out 3;
+}
+
+.mascot-sad {
+  animation: mascot-sad 700ms ease-out forwards;
+}
+
+.press-squashing {
+  transform-origin: center bottom;
+  will-change: transform;
+  animation: press-cartoon-squash 640ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mascot-waddle {
+  transform-origin: center bottom;
+  animation: mascot-waddle 280ms ease-in-out infinite;
+}
+
+.mascot-sprint {
+  transform: skewX(-16deg) scaleX(1.14) scaleY(0.9);
+}
+
+.mascot-leg-l {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: mascot-leg-left 280ms ease-in-out infinite;
+}
+
+.mascot-leg-r {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: mascot-leg-right 280ms ease-in-out infinite;
+}
+
+.mascot-done {
+  animation: mascot-pop 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mascot-spin-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-spin 700ms linear infinite;
+}
+
+.mascot-spin-eye-reverse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-spin-reverse 700ms linear infinite;
+}
+
+.mascot-scan-eye {
+  animation: mascot-scan 950ms ease-in-out infinite;
+}
+
+.mascot-eye {
+  transition: transform 90ms ease-out, opacity 120ms ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mascot-eye.blinking {
+  transform: scaleY(0.15) !important;
+  transition: transform 70ms ease-in-out;
+}
