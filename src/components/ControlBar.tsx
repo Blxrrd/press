@@ -65,7 +65,11 @@ export function ControlBar({
   return (
     <section className="bg-swiss-white dark:bg-swiss-dark-surface border border-swiss-line dark:border-swiss-dark-line rounded-xl p-4 sm:px-5 sm:py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 lg:gap-4">
       {/* Left: Compression mode + free Target MB input + Strip EXIF */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 flex-wrap">
+      <div
+        className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 flex-wrap ${
+          isProcessing ? 'opacity-55 pointer-events-none' : ''
+        }`}
+      >
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="grid grid-cols-3 bg-swiss-subtle dark:bg-swiss-dark-subtle p-1 rounded-lg border border-swiss-line dark:border-swiss-dark-line">
             {MODES.map((m) => {
@@ -74,7 +78,10 @@ export function ControlBar({
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => onChange({ mode: m.id })}
+                  disabled={isProcessing}
+                  onClick={() => {
+                    if (settings.mode !== m.id) onChange({ mode: m.id });
+                  }}
                   className={`px-3 py-1.5 rounded-md text-xs whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-swiss-white dark:bg-swiss-dark-surface border border-swiss-line dark:border-swiss-dark-line-strong font-semibold text-swiss-ink dark:text-swiss-dark-ink shadow-xs'
@@ -98,6 +105,7 @@ export function ControlBar({
               inputMode="decimal"
               aria-label="Target size in MB"
               placeholder="MB"
+              disabled={isProcessing}
               value={targetInput}
               onFocus={() => {
                 if (settings.mode !== 'target') onChange({ mode: 'target' });
@@ -121,6 +129,7 @@ export function ControlBar({
         <label className="flex items-center gap-2 select-none">
           <input
             type="checkbox"
+            disabled={isProcessing}
             checked={settings.stripExif}
             onChange={(e) => onChange({ stripExif: e.target.checked })}
             className="w-4 h-4 rounded accent-swiss-ink dark:accent-swiss-dark-ink border-swiss-line-strong dark:border-swiss-dark-line-strong bg-swiss-white dark:bg-swiss-dark-subtle"

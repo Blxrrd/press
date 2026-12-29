@@ -12,7 +12,10 @@
     <script>
       (function () {
         try {
-          if (localStorage.getItem('press-theme') !== 'light') {
+          if (localStorage.getItem('press-theme') === 'light') {
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#F8F9FA');
+          } else {
             document.documentElement.classList.add('dark');
           }
         } catch (_) {

@@ -14,15 +14,58 @@ const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif', 
 const VIDEO_EXTS = new Set(['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'opus']);
 
+const MIME_EXT_MAP: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+  'image/gif': 'gif',
+  'image/bmp': 'bmp',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+  'image/svg+xml': 'svg',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+  'video/x-matroska': 'mkv',
+  'video/x-msvideo': 'avi',
+  'video/avi': 'avi',
+  'video/x-m4v': 'm4v',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/flac': 'flac',
+  'audio/x-flac': 'flac',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/opus': 'opus',
+};
+
 export function getExtension(filename: string): string {
   const idx = filename.lastIndexOf('.');
-  if (idx === -1) return '';
+  if (idx <= 0 || idx === filename.length - 1) return '';
   return filename.slice(idx + 1).toLowerCase();
+}
+
+export function inferExtensionFromFile(file: File): string {
+  const fromName = getExtension(file.name);
+  if (fromName) return fromName;
+  const mime = file.type.toLowerCase().split(';')[0].trim();
+  if (MIME_EXT_MAP[mime]) return MIME_EXT_MAP[mime];
+  const subtype = mime.split('/')[1];
+  if (!subtype) return 'bin';
+  return subtype.replace(/^x-/, '').split('+')[0].toLowerCase() || 'bin';
 }
 
 export function getBaseName(filename: string): string {
   const idx = filename.lastIndexOf('.');
-  if (idx === -1) return filename;
+  if (idx === -1) return filename || 'file';
+  if (idx === 0) return filename.slice(1) || 'file';
   return filename.slice(0, idx);
 }
 
@@ -57,7 +100,8 @@ export function formatSavingsPercent(originalSize: number, nextSize: number): {
   isSmaller: boolean;
 } {
   if (originalSize <= 0) return { label: '0%', isSmaller: true };
-  const pct = Math.round(((originalSize - nextSize) / originalSize) * 100);
+  let pct = Math.round(((originalSize - nextSize) / originalSize) * 100);
+  if (pct >= 100 && nextSize > 0) pct = 99;
   if (pct > 0) return { label: `-${pct}%`, isSmaller: true };
   if (pct < 0) return { label: `+${Math.abs(pct)}%`, isSmaller: false };
   return { label: '0%', isSmaller: true };
@@ -157,9 +201,19 @@ export function estimateOutputSize(item: QueueItem, settings: GlobalSettings): n
   const keepingSameFormat = ext === normalizedInput;
   const keepingOriginalDims = item.kind === 'audio' || viaAudioExtract || item.resize === 'original';
 
+  // Uncompressed PCM WAV cannot be bitrate-capped even in Target MB mode
+  if (ext === 'wav') {
+    const { duration } = item.metadata;
+    if (duration) {
+      return Math.max(1024, Math.round(duration * 176400));
+    }
+    return Math.max(1024, original);
+  }
+
   if (settings.mode === 'target') {
-    const targetBytes = Math.max(0.1, settings.targetMB) * 1024 * 1024;
-    return Math.min(original, Math.round(targetBytes * 0.94));
+    const minMB = item.kind === 'image' || item.kind === 'audio' || viaAudioExtract ? 0.05 : 0.1;
+    const targetBytes = Math.max(minMB, settings.targetMB) * 1024 * 1024;
+    return Math.max(1024, Math.min(original, Math.round(targetBytes * 0.94)));
   }
 
   // Video (excluding GIF & audio extraction)
@@ -188,12 +242,6 @@ export function estimateOutputSize(item: QueueItem, settings: GlobalSettings): n
   // Audio (including video -> audio extraction)
   if (item.kind === 'audio' || viaAudioExtract) {
     const { duration } = item.metadata;
-    if (ext === 'wav') {
-      if (duration) {
-        return Math.max(1024, Math.round(duration * 176400));
-      }
-      return Math.max(1024, original);
-    }
     if (duration) {
       let targetKbps = settings.mode === 'balanced' ? 160 : 96;
       if (item.kind === 'audio' && keepingSameFormat) {
@@ -275,7 +323,7 @@ export function buildFileSpecs(item: QueueItem, settings: GlobalSettings): strin
 }
 
 export async function probeMediaMetadata(file: File, kind: MediaKind): Promise<FileMetadata> {
-  const ext = getExtension(file.name);
+  const ext = inferExtensionFromFile(file);
   const url = URL.createObjectURL(file);
 
   if (kind === 'image') {
@@ -299,8 +347,8 @@ export async function probeMediaMetadata(file: File, kind: MediaKind): Promise<F
         el.src = url;
       });
       return {
-        width: img.naturalWidth,
-        height: img.naturalHeight,
+        width: img.naturalWidth || undefined,
+        height: img.naturalHeight || undefined,
         thumbnailUrl: url,
       };
     } catch {
@@ -318,6 +366,8 @@ export async function probeMediaMetadata(file: File, kind: MediaKind): Promise<F
         video.playsInline = true;
 
         let settled = false;
+        let knownMeta: FileMetadata = {};
+
         const finish = (result: FileMetadata) => {
           if (settled) return;
           settled = true;
@@ -329,51 +379,62 @@ export async function probeMediaMetadata(file: File, kind: MediaKind): Promise<F
           resolve(result);
         };
 
-        const timer = window.setTimeout(() => finish({}), 4000);
+        const captureThumbnail = () => {
+          try {
+            const { width, height } = knownMeta;
+            const canvas = document.createElement('canvas');
+            const tw = 80;
+            const th = width && height ? Math.max(40, Math.round((height / width) * tw)) : 80;
+            canvas.width = tw;
+            canvas.height = th;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(video, 0, 0, tw, th);
+              canvas.toBlob(
+                (blob) => {
+                  if (blob) {
+                    finish({ ...knownMeta, thumbnailUrl: URL.createObjectURL(blob) });
+                  } else {
+                    finish(knownMeta);
+                  }
+                },
+                'image/jpeg',
+                0.7
+              );
+              return;
+            }
+          } catch {
+            // ignore thumbnail error
+          }
+          finish(knownMeta);
+        };
+
+        const timer = window.setTimeout(() => finish(knownMeta), 4000);
 
         video.onloadedmetadata = () => {
           const width = video.videoWidth || undefined;
           const height = video.videoHeight || undefined;
-          const duration = Number.isFinite(video.duration) ? video.duration : undefined;
+          const duration =
+            Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined;
+          knownMeta = { width, height, duration };
+
           const seekTarget = duration ? Math.min(0.5, duration * 0.1) : 0;
-
           if (seekTarget > 0) {
-            video.currentTime = seekTarget;
-          } else {
-            finish({ width, height, duration });
-          }
-
-          video.onseeked = () => {
+            video.onseeked = captureThumbnail;
             try {
-              const canvas = document.createElement('canvas');
-              const tw = 80;
-              const th = width && height ? Math.max(40, Math.round((height / width) * tw)) : 80;
-              canvas.width = tw;
-              canvas.height = th;
-              const ctx = canvas.getContext('2d');
-              if (ctx) {
-                ctx.drawImage(video, 0, 0, tw, th);
-                canvas.toBlob(
-                  (blob) => {
-                    if (blob) {
-                      finish({ width, height, duration, thumbnailUrl: URL.createObjectURL(blob) });
-                    } else {
-                      finish({ width, height, duration });
-                    }
-                  },
-                  'image/jpeg',
-                  0.7
-                );
-                return;
-              }
+              video.currentTime = seekTarget;
             } catch {
-              // ignore thumbnail error
+              finish(knownMeta);
             }
-            finish({ width, height, duration });
-          };
+          } else if (video.readyState >= 2) {
+            captureThumbnail();
+          } else {
+            video.preload = 'auto';
+            video.onloadeddata = captureThumbnail;
+          }
         };
 
-        video.onerror = () => finish({});
+        video.onerror = () => finish(knownMeta);
         video.src = url;
       });
       return meta;

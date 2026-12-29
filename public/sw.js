@@ -1,8 +1,22 @@
 const APP_CACHE = 'press-app-__BUILD_ID__';
 const FFMPEG_CACHE = 'press-ffmpeg-v1';
+const PRECACHE_URLS = [
+  '/',
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
+];
+const WARM_URLS = [];
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(APP_CACHE)
+      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -17,6 +31,17 @@ self.addEventListener('activate', (event) => {
         )
       )
       .then(() => self.clients.claim())
+      .then(() => {
+        if (WARM_URLS.length > 0) {
+          caches.open(APP_CACHE).then((cache) => {
+            for (const url of WARM_URLS) {
+              cache.match(url).then((hit) => {
+                if (!hit) cache.add(url).catch(() => {});
+              });
+            }
+          });
+        }
+      })
   );
 });
 
@@ -38,7 +63,12 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('/'))
+        .catch(() =>
+          caches
+            .open(APP_CACHE)
+            .then((cache) => cache.match('/'))
+            .then((cached) => cached || caches.match('/') || Response.error())
+        )
     );
     return;
   }

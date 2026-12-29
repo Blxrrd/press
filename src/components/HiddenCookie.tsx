@@ -364,7 +364,7 @@ export function HiddenCookie({
 
       {flying && (
         <div
-          className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2 text-swiss-ink dark:text-swiss-dark-ink drop-shadow-md"
+          className="fixed z-50 pointer-events-none text-swiss-ink dark:text-swiss-dark-ink drop-shadow-md"
           style={{
             left: flying.active ? flying.toX : flying.fromX,
             top: flying.active ? flying.toY : flying.fromY,

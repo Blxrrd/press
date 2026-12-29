@@ -38,16 +38,20 @@ export function Dropzone({ hasFiles, onFilesSelected }: DropzoneProps) {
         }
       }}
       onDragEnter={(e) => {
+        if (!e.dataTransfer?.types?.includes('Files')) return;
         e.preventDefault();
         setDragging(true);
       }}
       onDragOver={(e) => {
+        if (!e.dataTransfer?.types?.includes('Files')) return;
         e.preventDefault();
         setDragging(true);
       }}
       onDragLeave={(e) => {
         e.preventDefault();
-        setDragging(false);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDragging(false);
+        }
       }}
       onDrop={handleDrop}
       className={`rounded-xl border border-dashed transition-colors px-5 sm:px-8 ${

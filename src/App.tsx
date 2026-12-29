@@ -7,7 +7,7 @@ import { Header } from './components/Header';
 import type { MascotMood } from './components/ThemeMascot';
 import { processMediaWithFFmpeg, releaseFFmpeg } from './engine/ffmpegProcessor';
 import { processImage } from './engine/imageProcessor';
-import { detectMediaKind, getExtension, probeMediaMetadata } from './engine/metadata';
+import { detectMediaKind, getExtension, inferExtensionFromFile, probeMediaMetadata } from './engine/metadata';
 import { downloadAllAsZip, triggerDownload } from './engine/zipExport';
 import type { GlobalSettings, OutputFormat, QueueItem, ResizeOption } from './types/media';
 
@@ -41,7 +41,10 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const dragDepthRef = useRef(0);
   const doneTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
   const itemsRef = useRef<QueueItem[]>(items);
+  const settingsRef = useRef<GlobalSettings>(settings);
+  const isProcessingRef = useRef(isProcessing);
 
   const triggerDoneMood = useCallback(() => {
     setJustFinished(true);
@@ -55,10 +58,19 @@ export default function App() {
     itemsRef.current = items;
   }, [items]);
 
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
+    isProcessingRef.current = isProcessing;
+  }, [isProcessing]);
+
   // Revoke object URLs and clear timers on unmount
   useEffect(() => {
     return () => {
       if (doneTimerRef.current) window.clearTimeout(doneTimerRef.current);
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
       releaseFFmpeg();
       for (const item of itemsRef.current) {
         if (item.metadata.thumbnailUrl) {
@@ -70,8 +82,10 @@ export default function App() {
 
   const showNotice = useCallback((msg: string, ms = 5000) => {
     setNotice(msg);
-    window.setTimeout(() => {
-      setNotice((curr) => (curr === msg ? null : curr));
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice(null);
+      noticeTimerRef.current = null;
     }, ms);
   }, []);
 
@@ -96,11 +110,20 @@ export default function App() {
         if (kind !== 'image' && file.size > LARGE_FILE_THRESHOLD) {
           hasLargeMedia = true;
         }
+        const ext = inferExtensionFromFile(file);
+        const rawName = file.name.trim();
+        const safeExt = ext !== 'bin' ? ext : kind === 'image' ? 'png' : kind === 'video' ? 'mp4' : 'mp3';
+        const name = rawName
+          ? getExtension(rawName)
+            ? rawName
+            : `${rawName}.${safeExt}`
+          : `clipboard_${Date.now()}.${safeExt}`;
+
         accepted.push({
           id: makeId(),
           file,
-          name: file.name || `clipboard_${Date.now()}.png`,
-          ext: getExtension(file.name) || (file.type.split('/')[1] ?? 'bin').toLowerCase(),
+          name,
+          ext: safeExt,
           kind,
           size: file.size,
           format: 'original',
@@ -111,7 +134,12 @@ export default function App() {
         });
       }
 
-      if (skipped > 0) {
+      if (skipped > 0 && hasLargeMedia) {
+        showNotice(
+          `Skipped ${skipped} unsupported ${skipped === 1 ? 'file' : 'files'}. Large file (>400 MB): browser WebAssembly memory caps around ~2 GB, so very large videos may run slowly or fail.`,
+          7000
+        );
+      } else if (skipped > 0) {
         showNotice(`Skipped ${skipped} unsupported ${skipped === 1 ? 'file' : 'files'}.`, 4000);
       } else if (hasLargeMedia) {
         showNotice(
@@ -206,7 +234,18 @@ export default function App() {
   }, [addFiles]);
 
   const updateSettings = useCallback((patch: Partial<GlobalSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
+    if (isProcessingRef.current) return;
+    const curr = settingsRef.current;
+    const next: GlobalSettings = { ...curr, ...patch };
+    if (
+      next.mode === curr.mode &&
+      next.targetMB === curr.targetMB &&
+      next.stripExif === curr.stripExif
+    ) {
+      return;
+    }
+    settingsRef.current = next;
+    setSettings(next);
     setItems((prev) =>
       prev.map((item) =>
         item.status === 'done'
@@ -227,7 +266,7 @@ export default function App() {
   const handleUpdateItemFormat = useCallback((id: string, format: OutputFormat) => {
     setItems((prev) =>
       prev.map((item) =>
-        item.id === id
+        item.id === id && item.format !== format
           ? {
               ...item,
               format,
@@ -247,7 +286,7 @@ export default function App() {
   const handleUpdateItemResize = useCallback((id: string, resize: ResizeOption) => {
     setItems((prev) =>
       prev.map((item) =>
-        item.id === id
+        item.id === id && item.resize !== resize
           ? {
               ...item,
               resize,
@@ -320,40 +359,47 @@ export default function App() {
   const handleProcessOne = useCallback(
     async (id: string) => {
       const target = itemsRef.current.find((i) => i.id === id);
-      if (!target || isProcessing) return;
+      if (!target || isProcessingRef.current) return;
+      isProcessingRef.current = true;
       setIsProcessing(true);
       try {
-        const ok = await runSingleItem(target, settings);
+        const fresh = itemsRef.current.find((i) => i.id === id) ?? target;
+        const ok = await runSingleItem(fresh, settingsRef.current);
         if (ok) triggerDoneMood();
       } finally {
         releaseFFmpeg();
+        isProcessingRef.current = false;
         setIsProcessing(false);
       }
     },
-    [isProcessing, runSingleItem, settings, triggerDoneMood]
+    [runSingleItem, triggerDoneMood]
   );
 
   const handleProcessAll = useCallback(async () => {
     const queue = itemsRef.current.filter((i) => i.status !== 'done');
-    if (queue.length === 0 || isProcessing) return;
+    if (queue.length === 0 || isProcessingRef.current) return;
+    isProcessingRef.current = true;
     setIsProcessing(true);
+    const activeSettings = settingsRef.current;
     let anySucceeded = false;
     try {
-      const ordered = [
-        ...queue.filter((i) => i.kind === 'image'),
-        ...queue.filter((i) => i.kind !== 'image'),
+      const orderedIds = [
+        ...queue.filter((i) => i.kind === 'image').map((i) => i.id),
+        ...queue.filter((i) => i.kind !== 'image').map((i) => i.id),
       ];
-      for (const item of ordered) {
-        if (!itemsRef.current.some((i) => i.id === item.id)) continue;
-        const ok = await runSingleItem(item, settings);
+      for (const id of orderedIds) {
+        const fresh = itemsRef.current.find((i) => i.id === id);
+        if (!fresh || fresh.status === 'done') continue;
+        const ok = await runSingleItem(fresh, activeSettings);
         if (ok) anySucceeded = true;
       }
       if (anySucceeded) triggerDoneMood();
     } finally {
       releaseFFmpeg();
+      isProcessingRef.current = false;
       setIsProcessing(false);
     }
-  }, [isProcessing, runSingleItem, settings, triggerDoneMood]);
+  }, [runSingleItem, triggerDoneMood]);
 
   const handleDownloadOne = useCallback((item: QueueItem) => {
     if (item.outputBlob && item.outputName) {
